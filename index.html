@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panel Domótica ESP32 — HiveMQ</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--bg);
+      color: var(--text);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.5rem; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 18px; }
+    .panel-conn {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 20px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
+    input, select, button {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    button {
+      background: var(--accent);
+      color: #082f49;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #334155;
+      color: var(--text);
+    }
+    button:hover { opacity: 0.92; }
+    .status-bar {
+      grid-column: 1 / -1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.85rem;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+    }
+    .dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--warn);
+      margin-right: 6px;
+    }
+    .dot.ok { background: var(--ok); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .room-name { font-weight: 700; font-size: 1.1rem; text-transform: uppercase; }
+    .badge {
+      font-size: 0.75rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #334155;
+      color: var(--text);
+    }
+    .badge.alerta { background: var(--warn); color: #fff; font-weight: 700; }
+    .badge.normal { background: #14532d; color: #86efac; }
+    .metrics {
+      display: flex;
+      gap: 14px;
+      font-size: 0.92rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+    .metrics strong { color: var(--text); }
+    .ctrl { margin-top: 10px; }
+    input[type="range"] { padding: 0; background: transparent; border: none; }
+    .row-btn { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .log {
+      margin-top: 20px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      font-family: ui-monospace, monospace;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      max-height: 160px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+  <h1>Control Domótico ESP32 — HiveMQ</h1>
+  <div class="sub">Conexión MQTT por WebSockets (WSS) para <strong>sala</strong>, <strong>bano</strong>, <strong>hab</strong> y <strong>cocina</strong>.</div>
+
+  <section class="panel-conn">
+    <div>
+      <label for="host">Host HiveMQ (WSS)</label>
+      <input id="host" type="text" value="broker.hivemq.com" placeholder="xxxx.s1.eu.hivemq.cloud" />
+    </div>
+    <div>
+      <label for="port">Puerto WebSockets</label>
+      <input id="port" type="number" value="8884" />
+    </div>
+    <div>
+      <label for="path">Path WS</label>
+      <input id="path" type="text" value="/mqtt" />
+    </div>
+    <div>
+      <label for="user">Usuario (opcional)</label>
+      <input id="user" type="text" placeholder="usuario_hivemq" />
+    </div>
+    <div>
+      <label for="pass">Contraseña (opcional)</label>
+      <input id="pass" type="password" placeholder="••••••••" />
+    </div>
+    <div>
+      <label for="baseTopic">Prefijo de tópicos</label>
+      <input id="baseTopic" type="text" value="casa" />
+    </div>
+    <div>
+      <button id="btnConnect" type="button">Conectar a HiveMQ</button>
+    </div>
+    <div>
+      <button id="btnDisconnect" class="secondary" type="button">Desconectar</button>
+    </div>
+
+    <div class="status-bar">
+      <div><span id="statusDot" class="dot"></span><span id="statusText">Desconectado</span></div>
+      <div id="topicInfo">Suscrito a: casa/+/estado</div>
+    </div>
+  </section>
+
+  <section id="roomsGrid" class="grid"></section>
+
+  <div id="logBox" class="log">Listo para conectar a HiveMQ...</div>
+
+  <script>
+    const ROOMS = [
+      { key: "sala", title: "Sala", actuatorLabel: "Ventilador", actuatorCmd: "ventilador" },
+      { key: "bano", title: "Baño", actuatorLabel: "Bomba", actuatorCmd: "bomba" },
+      { key: "hab", title: "Habitación", actuatorLabel: "RGB / Aux", actuatorCmd: "rgb" },
+      { key: "cocina", title: "Cocina", actuatorLabel: "Electroválvula (MQ-7)", actuatorCmd: "electrovalvula" }
+    ];
+
+    let client = null;
+    const grid = document.getElementById("roomsGrid");
+    const logBox = document.getElementById("logBox");
+
+    function logMsg(msg) {
+      const time = new Date().toLocaleTimeString();
+      logBox.innerHTML = `[${time}] ${msg}<br>` + logBox.innerHTML;
+    }
+
+    function setConnectedState(ok, text) {
+      const dot = document.getElementById("statusDot");
+      const label = document.getElementById("statusText");
+      dot.classList.toggle("ok", ok);
+      label.textContent = text;
+    }
+
+    function basePrefix() {
+      return document.getElementById("baseTopic").value.trim().replace(/\/+$/, "") || "casa";
+    }
+
+    function renderCards() {
+      grid.innerHTML = "";
+      ROOMS.forEach((r) => {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.id = `card-${r.key}`;
+        card.innerHTML = `
+          <div class="card-head">
+            <span class="room-name">${r.title} (${r.key})</span>
+            <span id="badge-${r.key}" class="badge normal">Sin alerta</span>
+          </div>
+          <div class="metrics">
+            <div>Temp: <strong id="temp-${r.key}">--</strong> °C</div>
+            <div>Hum: <strong id="hum-${r.key}">--</strong> %</div>
+            <div>Luz: <strong id="led-${r.key}">0%</strong></div>
+          </div>
+          <div class="ctrl">
+            <label for="dimmer-${r.key}">Brillo LED: <span id="dimmerVal-${r.key}">0</span>%</label>
+            <input id="dimmer-${r.key}" type="range" min="0" max="100" value="0" />
+            <div class="row-btn">
+              <button type="button" onclick="sendCmd('${r.key}', 'led', { val: 100 })">Encender Luz</button>
+              <button type="button" class="secondary" onclick="sendCmd('${r.key}', 'led', { val: 0 })">Apagar Luz</button>
+            </div>
+          </div>
+          <div class="ctrl">
+            <label>${r.actuatorLabel}: <strong id="act-${r.key}">OFF</strong></label>
+            <div class="row-btn">
+              <button type="button" onclick="sendCmd('${r.key}', '${r.actuatorCmd}', { on: true, vel: 100 })">Activar</button>
+              <button type="button" class="secondary" onclick="sendCmd('${r.key}', '${r.actuatorCmd}', { on: false, vel: 0 })">Desactivar</button>
+            </div>
+          </div>
+        `;
+        grid.appendChild(card);
+
+        const slider = document.getElementById(`dimmer-${r.key}`);
+        const sliderLabel = document.getElementById(`dimmerVal-${r.key}`);
+        slider.addEventListener("input", () => {
+          sliderLabel.textContent = slider.value;
+        });
+        slider.addEventListener("change", () => {
+          sendCmd(r.key, "led", { val: Number(slider.value) });
+        });
+      });
+    }
+
+    function sendCmd(room, action, payload) {
+      if (!client || !client.connected) {
+        logMsg("No conectado a HiveMQ.");
+        return;
+      }
+      const topic = `${basePrefix()}/${room}/cmd/${action}`;
+      const body = JSON.stringify(payload);
+      client.publish(topic, body, { qos: 0 });
+      logMsg(`TX -> ${topic}: ${body}`);
+    }
+
+    function updateRoomUI(room, data) {
+      if (data.temp !== undefined && data.temp !== null) {
+        document.getElementById(`temp-${room}`).textContent = data.temp;
+      }
+      if (data.hum !== undefined && data.hum !== null) {
+        document.getElementById(`hum-${room}`).textContent = data.hum;
+      }
+      if (data.brillo !== undefined && data.brillo !== null) {
+        const b = Number(data.brillo);
+        document.getElementById(`led-${room}`).textContent = `${b}%`;
+        document.getElementById(`dimmer-${room}`).value = b;
+        document.getElementById(`dimmerVal-${room}`).textContent = b;
+      }
+      const actEl = document.getElementById(`act-${room}`);
+      if (data.bomba_on !== undefined) {
+        actEl.textContent = data.bomba_on ? `ON (${data.bomba_vel || 100}%)` : "OFF";
+      } else if (data.ventilador_on !== undefined) {
+        actEl.textContent = data.ventilador_on ? `ON (${data.ventilador_vel || 100}%)` : "OFF";
+      }
+
+      const badge = document.getElementById(`badge-${room}`);
+      if (data.mq7_alerta === true || data.alerta === true) {
+        badge.textContent = "¡ALERTA GAS!";
+        badge.className = "badge alerta";
+      } else {
+        badge.textContent = "Normal";
+        badge.className = "badge normal";
+      }
+    }
+
+    document.getElementById("btnConnect").addEventListener("click", () => {
+      const host = document.getElementById("host").value.trim();
+      const port = Number(document.getElementById("port").value.trim()) || 8884;
+      const path = document.getElementById("path").value.trim() || "/mqtt";
+      const username = document.getElementById("user").value.trim();
+      const password = document.getElementById("pass").value;
+      const prefix = basePrefix();
+
+      if (!host) {
+        alert("Ingresa el host de HiveMQ.");
+        return;
+      }
+
+      if (client) {
+        client.end(true);
+      }
+
+      const url = `wss://${host}:${port}${path}`;
+      const options = {
+        clientId: "web_domotica_" + Math.random().toString(16).slice(2, 8),
+        clean: true,
+        connectTimeout: 4000,
+        reconnectPeriod: 3000
+      };
+      if (username) options.username = username;
+      if (password) options.password = password;
+
+      setConnectedState(false, "Conectando...");
+      logMsg(`Conectando a ${url}...`);
+
+      client = mqtt.connect(url, options);
+
+      client.on("connect", () => {
+        setConnectedState(true, `Conectado a ${host}`);
+        const subTopic = `${prefix}/+/estado`;
+        document.getElementById("topicInfo").textContent = `Suscrito a: ${subTopic}`;
+        client.subscribe(subTopic, { qos: 0 }, (err) => {
+          if (err) {
+            logMsg("Error al suscribirse: " + err.message);
+          } else {
+            logMsg(`Suscrito a ${subTopic}`);
+          }
+        });
+      });
+
+      client.on("message", (topic, message) => {
+        const raw = message.toString();
+        const parts = topic.split("/");
+        const room = parts.length >= 2 ? parts[parts.length - 2] : null;
+        try {
+          const parsed = JSON.parse(raw);
+          if (room && document.getElementById(`card-${room}`)) {
+            updateRoomUI(room, parsed);
+          }
+        } catch (e) {
+          logMsg(`RX (${topic}): ${raw}`);
+        }
+      });
+
+      client.on("error", (err) => {
+        setConnectedState(false, "Error de conexión");
+        logMsg("Error MQTT: " + err.message);
+      });
+
+      client.on("offline", () => {
+        setConnectedState(false, "Sin conexión");
+      });
+    });
+
+    document.getElementById("btnDisconnect").addEventListener("click", () => {
+      if (client) {
+        client.end(true);
+        client = null;
+      }
+      setConnectedState(false, "Desconectado");
+      logMsg("Desconectado de HiveMQ.");
+    });
+
+    renderCards();
+  </script>
+</body>
+</html>
