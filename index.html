@@ -80,7 +80,7 @@
       border-radius: 6px;
       text-align: center;
     }
-    .inp-mqtt {
+    .inp-full {
       width: 100%;
       box-sizing: border-box;
       padding: 6px 8px;
@@ -89,6 +89,7 @@
       border: 1px solid #D3C5B0;
       border-radius: 6px;
       font-size: 12px;
+      text-align: left;
     }
     .btn {
       padding: 6px 11px;
@@ -235,150 +236,268 @@
   </style>
 </head>
 <body>
-  <div class="topbar">
-    <div>
-      <button id="btnBackPanel" class="btn hidden" type="button" onclick="irPanel()">Panel</button>
-      <span id="mqttBadge" style="font-weight:bold;color:#8D6E53;margin-left:6px">MQTT: Desconectado</span>
-    </div>
-    <span id="rj" style="color:#6D5D4B;font-weight:bold">Cargando...</span>
-  </div>
-
-  <div class="mqtt-box">
-    <div class="mqtt-grid">
-      <div>
-        <div class="lbl">Broker HiveMQ (WSS)</div>
-        <input id="mHost" class="inp-mqtt" type="text" value="broker.hivemq.com" />
-      </div>
-      <div>
-        <div class="lbl">Puerto WS</div>
-        <input id="mPort" class="inp-mqtt" type="number" value="8884" />
-      </div>
-      <div>
-        <div class="lbl">Usuario (opcional)</div>
-        <input id="mUser" class="inp-mqtt" type="text" placeholder="Usuario" />
-      </div>
-      <div>
-        <div class="lbl">Contrasena (opcional)</div>
-        <input id="mPass" class="inp-mqtt" type="password" placeholder="Contrasena" />
-      </div>
-      <div>
-        <div class="lbl">Prefijo</div>
-        <input id="mBase" class="inp-mqtt" type="text" value="casa" />
-      </div>
-      <div style="display:flex;gap:6px">
-        <button class="btn" style="flex:1" type="button" onclick="conectarMQTT()">Conectar</button>
-        <button class="btn off" type="button" onclick="desconectarMQTT()">Salir</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- VISTA PANEL GENERAL -->
-  <div id="viewPanel">
-    <h1>Panel General</h1>
-    <div class="sub" id="subPanel">Esperando telemetria MQTT (casa/+/estado)...</div>
-    <div class="grid" id="gridRooms"></div>
-  </div>
-
-  <!-- VISTA INDIVIDUAL POR HABITACION -->
-  <div id="viewRoom" class="hidden">
+  <!-- VISTA ACCESO / REGISTRO -->
+  <div id="viewAuth" class="hidden">
     <div class="card">
-      <h1 id="rTitulo">Habitación</h1>
+      <h1>Casa Inteligente</h1>
+      <div id="authMsg" class="info hidden" style="font-weight:bold;margin-bottom:10px"></div>
 
-      <div class="sec">
-        <div class="lbl">Temperatura</div>
-        <div class="val" id="rTemp">Sin conexion</div>
-      </div>
-
-      <div id="secHum" class="sec hidden">
-        <div class="lbl">Humedad Relativa</div>
-        <div class="val" id="rHum" style="color:#558B2F;font-weight:bold">Sin conexion</div>
-      </div>
-
-      <div id="secTermico" class="sec hidden">
-        <div class="lbl">Estado Termico</div>
-        <div class="val" id="rEst" style="font-weight:bold;color:#558B2F">NORMAL</div>
-      </div>
-
-      <div id="secLimite" class="sec hidden">
-        <div class="lbl">Limite de Calor (C)</div>
-        <input id="rLinp" class="inp" type="number" step="0.5" value="30.0" />
-        <button class="btn" style="margin-left:6px" type="button" onclick="guardarLimite()">Guardar</button>
-        <div class="info" id="rLtxt">Limite: 30.0 C | Apagado: <=23.0 C</div>
-      </div>
-
-      <div class="sec">
-        <div class="sw-row">
-          <div>
-            <div class="lbl">Luz</div>
-            <div class="val" id="rSwst" style="font-size:15px;font-weight:bold;color:#8D6E53">APAGADO (0%)</div>
-          </div>
-          <label class="sw">
-            <input id="rSwl" type="checkbox" onchange="swLuz(this)" />
-            <span class="sl"></span>
-          </label>
+      <form onsubmit="iniciarSesion(event)">
+        <div class="sec">
+          <div class="lbl">Usuario</div>
+          <input id="loginUser" class="inp-full" type="text" required />
         </div>
-        <div style="margin-top:8px">
+        <div class="sec">
+          <div class="lbl">Contrasena</div>
+          <input id="loginPass" class="inp-full" type="password" required />
+        </div>
+        <button class="btn" style="width:100%;margin-top:8px" type="submit">Entrar</button>
+      </form>
+
+      <form onsubmit="registrarUsuario(event)" style="margin-top:14px;padding-top:12px;border-top:1px solid #E2D8C8">
+        <div class="lbl">Crear cuenta</div>
+        <input id="regUser" class="inp-full" style="margin-bottom:6px" type="text" placeholder="Nuevo usuario" required />
+        <input id="regPass" class="inp-full" style="margin-bottom:8px" type="password" placeholder="Nueva contrasena" required />
+        <button class="btn" style="width:100%" type="submit">Registrarse</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- VISTA PRINCIPAL AUTENTICADA -->
+  <div id="viewApp" class="hidden">
+    <div class="topbar">
+      <div>
+        <button id="btnBackPanel" class="btn hidden" type="button" onclick="irPanel()">Panel</button>
+        <span id="mqttBadge" style="font-weight:bold;color:#8D6E53;margin-left:6px">MQTT: Desconectado</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span id="rj" style="color:#6D5D4B;font-weight:bold">Cargando...</span>
+        <span>Usuario: <b id="usrLabel">admin</b></span>
+        <button class="btn off" type="button" onclick="cerrarSesion()">Salir</button>
+      </div>
+    </div>
+
+    <div class="mqtt-box">
+      <div class="mqtt-grid">
+        <div>
+          <div class="lbl">Broker HiveMQ (WSS)</div>
+          <input id="mHost" class="inp-full" type="text" value="broker.hivemq.com" />
+        </div>
+        <div>
+          <div class="lbl">Puerto WS</div>
+          <input id="mPort" class="inp-full" type="number" value="8884" />
+        </div>
+        <div>
+          <div class="lbl">Usuario MQTT (opcional)</div>
+          <input id="mUser" class="inp-full" type="text" placeholder="Usuario" />
+        </div>
+        <div>
+          <div class="lbl">Contrasena MQTT (opcional)</div>
+          <input id="mPass" class="inp-full" type="password" placeholder="Contrasena" />
+        </div>
+        <div>
+          <div class="lbl">Prefijo</div>
+          <input id="mBase" class="inp-full" type="text" value="casa" />
+        </div>
+        <div style="display:flex;gap:6px">
+          <button class="btn" style="flex:1" type="button" onclick="conectarMQTT()">Conectar</button>
+          <button class="btn off" type="button" onclick="desconectarMQTT()">Cortar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- VISTA PANEL GENERAL -->
+    <div id="viewPanel">
+      <h1>Panel General</h1>
+      <div class="sub" id="subPanel">Esperando telemetria MQTT (casa/+/estado)...</div>
+      <div class="grid" id="gridRooms"></div>
+    </div>
+
+    <!-- VISTA INDIVIDUAL POR HABITACION -->
+    <div id="viewRoom" class="hidden">
+      <div class="card">
+        <h1 id="rTitulo">Habitación</h1>
+
+        <div class="sec">
+          <div class="lbl">Temperatura</div>
+          <div class="val" id="rTemp">Sin conexion</div>
+        </div>
+
+        <div id="secHum" class="sec hidden">
+          <div class="lbl">Humedad Relativa</div>
+          <div class="val" id="rHum" style="color:#558B2F;font-weight:bold">Sin conexion</div>
+        </div>
+
+        <div id="secTermico" class="sec hidden">
+          <div class="lbl">Estado Termico</div>
+          <div class="val" id="rEst" style="font-weight:bold;color:#558B2F">NORMAL</div>
+        </div>
+
+        <div id="secLimite" class="sec hidden">
+          <div class="lbl">Limite de Calor (C)</div>
+          <input id="rLinp" class="inp" type="number" step="0.5" value="30.0" />
+          <button class="btn" style="margin-left:6px" type="button" onclick="guardarLimite()">Guardar</button>
+          <div class="info" id="rLtxt">Limite: 30.0 C | Apagado: <=23.0 C</div>
+        </div>
+
+        <div class="sec">
+          <div class="sw-row">
+            <div>
+              <div class="lbl">Luz</div>
+              <div class="val" id="rSwst" style="font-size:15px;font-weight:bold;color:#8D6E53">APAGADO (0%)</div>
+            </div>
+            <label class="sw">
+              <input id="rSwl" type="checkbox" onchange="swLuz(this)" />
+              <span class="sl"></span>
+            </label>
+          </div>
+          <div style="margin-top:8px">
+            <div class="hdr">
+              <span class="lbl">Intensidad</span>
+              <span class="pct" id="rLbr">0%</span>
+            </div>
+            <input id="rLrng" class="rng" type="range" min="0" max="100" value="0"
+                   oninput="dL=1;g('rLbr').innerHTML=this.value+'%'"
+                   onchange="setBr(this.value)" />
+          </div>
+        </div>
+
+        <div id="secColor" class="sec hidden">
           <div class="hdr">
-            <span class="lbl">Intensidad</span>
-            <span class="pct" id="rLbr">0%</span>
+            <span class="lbl">Color de Luz (LED RGB 4 Pines)</span>
+            <span class="pct" id="rCtxt">Mixto (50%)</span>
           </div>
-          <input id="rLrng" class="rng" type="range" min="0" max="100" value="0"
-                 oninput="dL=1;g('rLbr').innerHTML=this.value+'%'"
-                 onchange="setBr(this.value)" />
-        </div>
-      </div>
-
-      <div id="secColor" class="sec hidden">
-        <div class="hdr">
-          <span class="lbl">Color de Luz (LED RGB 4 Pines)</span>
-          <span class="pct" id="rCtxt">Mixto (50%)</span>
-        </div>
-        <input id="rCrng" class="rng" type="range" min="0" max="100" value="50"
-               oninput="dC=1;g('rCtxt').innerHTML=tCol(this.value)"
-               onchange="setCol(this.value)" />
-        <div class="prs">
-          <button class="pr" type="button" onclick="setCol(0)">Rojo</button>
-          <button class="pr" type="button" onclick="setCol(33)">Verde</button>
-          <button class="pr" type="button" onclick="setCol(66)">Azul</button>
-          <button class="pr" type="button" onclick="setCol(100)">Blanco</button>
-        </div>
-      </div>
-
-      <div id="secFan" class="sec hidden">
-        <div class="sw-row">
-          <div>
-            <div class="lbl">Ventilador</div>
-            <div class="val" id="rFst" style="font-size:15px;font-weight:bold;color:#8D6E53">APAGADO (0%)</div>
+          <input id="rCrng" class="rng" type="range" min="0" max="100" value="50"
+                 oninput="dC=1;g('rCtxt').innerHTML=tCol(this.value)"
+                 onchange="setCol(this.value)" />
+          <div class="prs">
+            <button class="pr" type="button" onclick="setCol(0)">Rojo</button>
+            <button class="pr" type="button" onclick="setCol(33)">Verde</button>
+            <button class="pr" type="button" onclick="setCol(66)">Azul</button>
+            <button class="pr" type="button" onclick="setCol(100)">Blanco</button>
           </div>
-          <label class="sw">
-            <input id="rSwf" type="checkbox" onchange="swFan(this)" />
-            <span class="sl"></span>
-          </label>
         </div>
-        <div style="margin-top:8px">
-          <div class="hdr">
-            <span class="lbl">Velocidad</span>
-            <span class="pct" id="rFtxt">0%</span>
+
+        <div id="secFan" class="sec hidden">
+          <div class="sw-row">
+            <div>
+              <div class="lbl">Ventilador</div>
+              <div class="val" id="rFst" style="font-size:15px;font-weight:bold;color:#8D6E53">APAGADO (0%)</div>
+            </div>
+            <label class="sw">
+              <input id="rSwf" type="checkbox" onchange="swFan(this)" />
+              <span class="sl"></span>
+            </label>
           </div>
-          <input id="rFrng" class="rng" type="range" min="0" max="100" value="0"
-                 oninput="dF=1;g('rFtxt').innerHTML=this.value+'%'"
-                 onchange="setFan(this.value)" />
+          <div style="margin-top:8px">
+            <div class="hdr">
+              <span class="lbl">Velocidad</span>
+              <span class="pct" id="rFtxt">0%</span>
+            </div>
+            <input id="rFrng" class="rng" type="range" min="0" max="100" value="0"
+                   oninput="dF=1;g('rFtxt').innerHTML=this.value+'%'"
+                   onchange="setFan(this.value)" />
+          </div>
         </div>
-      </div>
 
-      <div id="secCocina" class="sec hidden">
-        <div class="lbl">Electrovalvula 5V (Automatica MQ-7)</div>
-        <div class="val" id="rBestCocina" style="font-size:15px;font-weight:bold;color:#8D6E53">APAGADA · Gas: NORMAL</div>
-        <div class="info">Se activa automaticamente cuando MQ-7 (GPIO 34) detecta alerta (0).</div>
-      </div>
+        <div id="secCocina" class="sec hidden">
+          <div class="lbl">Electrovalvula 5V (Automatica MQ-7)</div>
+          <div class="val" id="rBestCocina" style="font-size:15px;font-weight:bold;color:#8D6E53">APAGADA · Gas: NORMAL</div>
+          <div class="info">Se activa automaticamente cuando MQ-7 (GPIO 34) detecta alerta (0).</div>
+        </div>
 
-      <div style="text-align:center;margin-top:12px">
-        <button class="btn" type="button" onclick="irPanel()">Volver al Panel</button>
+        <div style="text-align:center;margin-top:12px">
+          <button class="btn" type="button" onclick="irPanel()">Volver al Panel</button>
+        </div>
       </div>
     </div>
   </div>
 
   <script>
+    const DB_KEY = "casa_hivemq_usuarios_v1";
+    const SES_KEY = "casa_hivemq_sesion_v1";
+
+    function cargarUsuarios() {
+      try {
+        const raw = localStorage.getItem(DB_KEY);
+        if (raw) {
+          const d = JSON.parse(raw);
+          if (d && typeof d === "object" && Object.keys(d).length > 0) return d;
+        }
+      } catch (_) {}
+      const def = { admin: "1234" };
+      guardarUsuarios(def);
+      return def;
+    }
+
+    function guardarUsuarios(d) {
+      localStorage.setItem(DB_KEY, JSON.stringify(d));
+    }
+
+    let usuariosDB = cargarUsuarios();
+
+    function mostrarAuthMsg(msg, err) {
+      const el = document.getElementById("authMsg");
+      if (!msg) {
+        el.classList.add("hidden");
+        return;
+      }
+      el.textContent = msg;
+      el.style.color = err ? "#C85A32" : "#558B2F";
+      el.classList.remove("hidden");
+    }
+
+    function mostrarApp(usr) {
+      document.getElementById("usrLabel").textContent = usr;
+      document.getElementById("viewAuth").classList.add("hidden");
+      document.getElementById("viewApp").classList.remove("hidden");
+      renderGrid();
+      clk();
+      setTimeout(conectarMQTT, 200);
+    }
+
+    function mostrarAuth(msg, err) {
+      desconectarMQTT();
+      document.getElementById("viewApp").classList.add("hidden");
+      document.getElementById("viewAuth").classList.remove("hidden");
+      mostrarAuthMsg(msg || "", Boolean(err));
+    }
+
+    function iniciarSesion(ev) {
+      ev.preventDefault();
+      const u = document.getElementById("loginUser").value.trim();
+      const p = document.getElementById("loginPass").value;
+      if (usuariosDB[u] && usuariosDB[u] === p) {
+        sessionStorage.setItem(SES_KEY, u);
+        mostrarApp(u);
+      } else {
+        mostrarAuthMsg("Credenciales invalidas.", true);
+      }
+    }
+
+    function registrarUsuario(ev) {
+      ev.preventDefault();
+      const u = document.getElementById("regUser").value.trim();
+      const p = document.getElementById("regPass").value;
+      if (!u || !p) {
+        mostrarAuthMsg("Faltan datos.", true);
+        return;
+      }
+      if (usuariosDB[u]) {
+        mostrarAuthMsg("Usuario existente.", true);
+        return;
+      }
+      usuariosDB[u] = p;
+      guardarUsuarios(usuariosDB);
+      sessionStorage.setItem(SES_KEY, u);
+      mostrarApp(u);
+    }
+
+    function cerrarSesion() {
+      sessionStorage.removeItem(SES_KEY);
+      mostrarAuth("Sesion cerrada.", false);
+    }
+
     const ROOMS = ["sala", "bano", "hab", "cocina"];
     const TITULOS = {
       sala: "Sala Principal",
@@ -409,7 +528,7 @@
     }
 
     function clk() {
-      g("rj").innerHTML = new Date().toLocaleString();
+      if (g("rj")) g("rj").innerHTML = new Date().toLocaleString();
     }
 
     function tCol(v) {
@@ -670,14 +789,21 @@
         client.end(true);
         client = null;
       }
-      g("mqttBadge").innerHTML = "MQTT: Desconectado";
-      g("mqttBadge").style.color = "#8D6E53";
+      if (g("mqttBadge")) {
+        g("mqttBadge").innerHTML = "MQTT: Desconectado";
+        g("mqttBadge").style.color = "#8D6E53";
+      }
     }
 
-    renderGrid();
-    clk();
     setInterval(clk, 1500);
-    window.addEventListener("load", () => setTimeout(conectarMQTT, 200));
+    window.addEventListener("load", () => {
+      const ses = sessionStorage.getItem(SES_KEY);
+      if (ses && usuariosDB[ses]) {
+        mostrarApp(ses);
+      } else {
+        mostrarAuth("", false);
+      }
+    });
   </script>
 </body>
 </html>
