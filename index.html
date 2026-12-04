@@ -416,6 +416,7 @@
   <script>
     const DB_KEY = "casa_hivemq_usuarios_v1";
     const SES_KEY = "casa_hivemq_sesion_v1";
+    const TIMEOUT_NODO_MS = 6000;
 
     function cargarUsuarios() {
       try {
@@ -513,10 +514,10 @@
     };
 
     const state = {
-      sala: { online: false, temp: null, hum: null, brillo: 0, ultimoBrillo: 100, limite: 30.0, fan_on: false, fan_vel: 0, fan_auto: false, mq7_alerta: false },
-      bano: { online: false, temp: null, hum: null, brillo: 0, ultimoBrillo: 100, limite: 30.0, mq7_alerta: false },
-      hab: { online: false, temp: null, hum: null, brillo: 0, ultimoBrillo: 100, limite: 30.0, color: 50, mq7_alerta: false },
-      cocina: { online: false, temp: null, hum: null, brillo: 0, ultimoBrillo: 100, limite: 30.0, bomba_on: false, bomba_vel: 0, mq7_alerta: false }
+      sala: { online: false, lastSeen: 0, temp: null, hum: null, brillo: 0, ultimoBrillo: 100, limite: 30.0, fan_on: false, fan_vel: 0, fan_auto: false, mq7_alerta: false },
+      bano: { online: false, lastSeen: 0, temp: null, hum: null, brillo: 0, ultimoBrillo: 100, limite: 30.0, mq7_alerta: false },
+      hab: { online: false, lastSeen: 0, temp: null, hum: null, brillo: 0, ultimoBrillo: 100, limite: 30.0, color: 50, mq7_alerta: false },
+      cocina: { online: false, lastSeen: 0, temp: null, hum: null, brillo: 0, ultimoBrillo: 100, limite: 30.0, bomba_on: false, bomba_vel: 0, mq7_alerta: false }
     };
 
     let vistaActual = null;
@@ -529,6 +530,22 @@
 
     function clk() {
       if (g("rj")) g("rj").innerHTML = new Date().toLocaleString();
+    }
+
+    function vigilarNodos() {
+      const ahora = Date.now();
+      let cambio = false;
+      ROOMS.forEach((r) => {
+        const s = state[r];
+        if (s.online && (!s.lastSeen || (ahora - s.lastSeen) > TIMEOUT_NODO_MS)) {
+          s.online = false;
+          cambio = true;
+        }
+      });
+      if (cambio) {
+        refrescarPanel();
+        refrescarRoom();
+      }
     }
 
     function tCol(v) {
@@ -613,8 +630,8 @@
 
       if (rk === "sala") {
         const est = evalEstado(s.temp !== null ? s.temp : 24.0, rk);
-        g("rEst").innerHTML = est.txt;
-        g("rEst").style.color = est.col;
+        g("rEst").innerHTML = s.online ? est.txt : "FUERA DE LINEA";
+        g("rEst").style.color = s.online ? est.col : "#C85A32";
         g("rLtxt").innerHTML = `Limite: ${Number(s.limite).toFixed(1)} C | Apagado: <=${(Number(s.limite) - 7.0).toFixed(1)} C`;
 
         const fon = Boolean(s.fan_on && s.fan_vel > 0);
@@ -751,7 +768,15 @@
         try {
           const d = JSON.parse(msg.toString());
           const s = state[rk];
+          if (d.online === false) {
+            s.online = false;
+            s.lastSeen = 0;
+            refrescarPanel();
+            refrescarRoom();
+            return;
+          }
           s.online = true;
+          s.lastSeen = Date.now();
           if (d.temp !== undefined && d.temp !== null) s.temp = Number(d.temp);
           if (d.hum !== undefined && d.hum !== null) s.hum = Number(d.hum);
           if (d.brillo !== undefined && d.brillo !== null) {
@@ -796,6 +821,7 @@
     }
 
     setInterval(clk, 1500);
+    setInterval(vigilarNodos, 1000);
     window.addEventListener("load", () => {
       const ses = sessionStorage.getItem(SES_KEY);
       if (ses && usuariosDB[ses]) {
