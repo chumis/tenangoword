@@ -372,30 +372,6 @@
         <div class="info">Se activa automaticamente cuando MQ-7 (GPIO 34) detecta alerta (0).</div>
       </div>
 
-      <div id="secBomba" class="sec hidden">
-        <div class="sw-row">
-          <div>
-            <div class="lbl">Bomba / Electrovalvula 5V</div>
-            <div class="val" id="rBest" style="font-size:15px;font-weight:bold;color:#8D6E53">APAGADA (0%)</div>
-          </div>
-          <button id="rBbtn" type="button" class="btn" onclick="swBom()">Encender Bomba</button>
-        </div>
-        <div style="margin-top:8px">
-          <div class="hdr">
-            <span class="lbl">Velocidad</span>
-            <span class="pct" id="rBtxt">0%</span>
-          </div>
-          <input id="rBrng" class="rng" type="range" min="0" max="100" value="0"
-                 oninput="dB=1;g('rBtxt').innerHTML=this.value+'%'"
-                 onchange="setBom(this.value)" />
-        </div>
-        <div style="margin-top:8px">
-          <div class="lbl">Timer (s)</div>
-          <input id="rTinp" class="inp" type="number" min="1" max="3600" value="10" />
-          <button class="btn" style="margin-left:6px" type="button" onclick="runTim()">Activar</button>
-        </div>
-      </div>
-
       <div style="text-align:center;margin-top:12px">
         <button class="btn" type="button" onclick="irPanel()">Volver al Panel</button>
       </div>
@@ -419,13 +395,13 @@
 
     const state = {
       sala: { online: false, temp: null, hum: null, brillo: 0, ultimoBrillo: 100, limite: 30.0, fan_on: false, fan_vel: 0, fan_auto: false, mq7_alerta: false },
-      bano: { online: false, temp: null, hum: null, brillo: 0, ultimoBrillo: 100, limite: 30.0, bomba_on: false, bomba_vel: 0, bomba_restante: 0, mq7_alerta: false },
+      bano: { online: false, temp: null, hum: null, brillo: 0, ultimoBrillo: 100, limite: 30.0, mq7_alerta: false },
       hab: { online: false, temp: null, hum: null, brillo: 0, ultimoBrillo: 100, limite: 30.0, color: 50, mq7_alerta: false },
       cocina: { online: false, temp: null, hum: null, brillo: 0, ultimoBrillo: 100, limite: 30.0, bomba_on: false, bomba_vel: 0, mq7_alerta: false }
     };
 
     let vistaActual = null;
-    let dL = 0, dC = 0, dF = 0, dB = 0;
+    let dL = 0, dC = 0, dF = 0;
     let client = null;
 
     function g(id) {
@@ -481,7 +457,7 @@
 
     function abrirRoom(rk) {
       vistaActual = rk;
-      dL = dC = dF = dB = 0;
+      dL = dC = dF = 0;
       g("viewPanel").classList.add("hidden");
       g("viewRoom").classList.remove("hidden");
       g("btnBackPanel").classList.remove("hidden");
@@ -493,7 +469,6 @@
       g("secColor").classList.toggle("hidden", rk !== "hab");
       g("secFan").classList.toggle("hidden", rk !== "sala");
       g("secCocina").classList.toggle("hidden", rk !== "cocina");
-      g("secBomba").classList.toggle("hidden", rk !== "bano");
 
       refrescarRoom();
     }
@@ -555,20 +530,6 @@
           : `APAGADA · Gas: ${alerta ? "ALERTA" : "NORMAL"}`;
         g("rBestCocina").style.color = alerta ? "#C85A32" : (bon ? "#558B2F" : "#8D6E53");
       }
-
-      if (rk === "bano") {
-        const bon = Boolean(s.bomba_on && s.bomba_vel > 0);
-        g("rBest").innerHTML = bon && s.bomba_restante > 0
-          ? `ACTIVA (${s.bomba_vel}%) · ${s.bomba_restante}s`
-          : (bon ? `ENCENDIDA (${s.bomba_vel}%)` : "APAGADA (0%)");
-        g("rBest").style.color = bon ? "#558B2F" : "#8D6E53";
-        g("rBbtn").innerHTML = bon ? "Apagar Bomba" : "Encender Bomba";
-        g("rBbtn").className = bon ? "btn off" : "btn";
-        if (!dB) {
-          g("rBrng").value = s.bomba_vel;
-          g("rBtxt").innerHTML = s.bomba_vel + "%";
-        }
-      }
     }
 
     function baseTopic() {
@@ -623,34 +584,6 @@
       state.sala.fan_vel = val;
       state.sala.fan_on = val > 0;
       pubCmd("sala", "ventilador", { on: val > 0, val });
-      refrescarRoom();
-    }
-
-    function swBom() {
-      const next = !state.bano.bomba_on;
-      const val = next ? (state.bano.bomba_vel || 100) : 0;
-      state.bano.bomba_on = next;
-      state.bano.bomba_vel = val;
-      pubCmd("bano", "bomba", { on: next, val });
-      refrescarRoom();
-    }
-
-    function setBom(v) {
-      dB = 0;
-      const val = Math.max(0, Math.min(100, Number(v)));
-      state.bano.bomba_vel = val;
-      state.bano.bomba_on = val > 0;
-      pubCmd("bano", "bomba", { on: val > 0, val });
-      refrescarRoom();
-    }
-
-    function runTim() {
-      const sec = Math.max(1, Math.min(3600, Number(g("rTinp").value) || 10));
-      const vel = Math.max(1, Math.min(100, Number(g("rBrng").value) || 100));
-      state.bano.bomba_on = true;
-      state.bano.bomba_vel = vel;
-      state.bano.bomba_restante = sec;
-      pubCmd("bano", "timer", { sec, vel });
       refrescarRoom();
     }
 
@@ -714,7 +647,6 @@
           if (d.fan_auto !== undefined) s.fan_auto = Boolean(d.fan_auto);
           if (d.bomba_vel !== undefined) s.bomba_vel = Number(d.bomba_vel);
           if (d.bomba_on !== undefined) s.bomba_on = Boolean(d.bomba_on);
-          if (d.bomba_restante !== undefined) s.bomba_restante = Number(d.bomba_restante);
           if (d.mq7_alerta !== undefined) s.mq7_alerta = Boolean(d.mq7_alerta);
 
           refrescarPanel();
@@ -745,6 +677,7 @@
     renderGrid();
     clk();
     setInterval(clk, 1500);
+    window.addEventListener("load", () => setTimeout(conectarMQTT, 200));
   </script>
 </body>
 </html>
